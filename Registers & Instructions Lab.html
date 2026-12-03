@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registers & Instructions Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clear, friendly lab bench for first-year students
+   IDEA: a chip datasheet you can poke: every part of the CPU answers when clicked
+   PICTURE: the live CPU diagram and the register simulator
+   COLOUR and TYPE: white ground, ink #13242e, magenta #d6127e accent, sea #bfe3ee support; Overpass
+   LAYOUT: tabs across the top, one working tool per view, stacked on phones */
+:root{color-scheme:light;--bg:#fff;--ink:#13242e;--soft:#5b6b75;--line:#d9e1e5;--sea:#bfe3ee;--sea2:#e8f5f9;--acc:#d6127e;--acc2:#fde7f2;--good:#1b7f4b;--bad:#c0322b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+header{padding:28px max(5vw,16px) 0;max-width:1240px;margin:auto}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.05;margin:0 0 6px;font-weight:800;text-wrap:balance}
+.sub{color:var(--soft);margin:0 0 18px}
+nav{display:flex;gap:6px;overflow-x:auto;border-bottom:1px solid var(--line);padding-bottom:0}
+nav a{flex:none;padding:10px 14px;border-radius:10px 10px 0 0;color:var(--soft);text-decoration:none;font-weight:600;border:1px solid transparent;border-bottom:none;min-height:44px}
+nav a[aria-current=true]{color:var(--ink);background:var(--sea2);border-color:var(--line)}
+main{max-width:1240px;margin:auto;padding:24px max(5vw,16px) 60px}
+section{display:none}section.on{display:block}
+h2{font-size:26px;line-height:1.15;margin:0 0 6px}
+h3{font-size:18px;margin:18px 0 6px}
+p.lead{color:var(--soft);margin:0 0 18px;max-width:70ch}
+.grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--line);border-radius:14px;padding:18px;background:#fff}
+.mono{font-family:"Overpass Mono",ui-monospace,monospace}
+button,select{font:600 15px Overpass,sans-serif;min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+button.pri{background:var(--ink);color:#fff;border-color:var(--ink)}
+button:focus-visible,select:focus-visible,nav a:focus-visible,svg g[tabindex]:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+/* CPU diagram */
+.cpu svg{width:100%;height:auto;display:block}
+.cpu g[tabindex]{cursor:pointer}
+.cpu g[tabindex] rect{transition:fill .2s}
+.cpu g[tabindex]:hover rect,.cpu g.sel rect{fill:var(--acc2);stroke:var(--acc)}
+.info h3{margin-top:0;color:var(--acc)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--sea2)}
+/* simulator */
+.regs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media(max-width:520px){.regs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.reg{border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.reg b{display:block;font-size:13px;color:var(--soft)}
+.reg span{font:700 18px "Overpass Mono",monospace;white-space:nowrap}
+.reg.ch{border-color:var(--acc);background:var(--acc2)}
+@media (prefers-reduced-motion:no-preference){.reg.ch{animation:pop .4s}@keyframes pop{50%{transform:scale(1.05)}}}
+.mem div{display:flex;gap:12px;padding:6px 10px;border-radius:8px;font-family:"Overpass Mono",monospace}
+.mem div.pc{background:var(--sea)}
+.step{background:var(--sea2);border-radius:10px;padding:12px 14px;margin:12px 0;min-height:76px}
+.step b{color:var(--acc)}
+.log{font-size:14px;color:var(--soft);max-height:180px;overflow:auto;margin:0;padding-left:20px}
+/* decoder */
+.bits{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.f{border-radius:8px;padding:8px 10px;text-align:center;flex:1 1 auto}
+.f code{display:block;font:700 17px "Overpass Mono",monospace;letter-spacing:1px}
+.f small{display:block;font-size:13px}
+.f0{background:#ffe2c7}.f1{background:#dcefd2}.f2{background:#f6d6dc}.f3{background:var(--sea)}.f4{background:#eceff1}.f5{background:#e6dcf5}
+label{font-size:14px;color:var(--soft);display:flex;flex-direction:column;gap:4px}
+/* sorter, cards, quiz */
+.stmt{font-size:20px;font-weight:600;min-height:64px}
+.fb{font-weight:600;min-height:26px}.ok{color:var(--good)}.no{color:var(--bad)}
+.flash{perspective:900px;height:230px;cursor:pointer;margin-bottom:12px}
+.fi{position:relative;width:100%;height:100%;transition:transform .5s;transform-style:preserve-3d}
+.flash.flip .fi{transform:rotateY(180deg)}
+.fs{position:absolute;inset:0;backface-visibility:hidden;border-radius:14px;display:grid;place-items:center;padding:24px;text-align:center;border:1px solid var(--line)}
+.fs.front{font-size:28px;font-weight:800;background:var(--sea2)}
+.fs.back{transform:rotateY(180deg);font-size:18px;background:#fff;border-color:var(--acc)}
+@media (prefers-reduced-motion:reduce){.fi{transition:none}}
+.opts{display:grid;gap:8px;margin:12px 0}
+.opts button{text-align:left;font-weight:400}
+.opts button.right{border-color:var(--good);background:#e6f4ec}
+.opts button.wrong{border-color:var(--bad);background:#fbe9e7}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:8px 0 16px}.bar i{display:block;height:100%;background:var(--acc)}
+.big{font-size:44px;font-weight:800;line-height:1}
+.wsz{font:700 clamp(16px,3vw,22px) "Overpass Mono",monospace;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header>
+<h1>Registers & Instructions Lab</h1>
+<p class="sub">HNDIT1032 Computer and Network Systems · Week 07</p>
+<nav id="nav">
+<a href="#cpu">CPU explorer</a><a href="#sim">Register simulator</a><a href="#dec">Instruction decoder</a><a href="#sort">CISC or RISC?</a><a href="#cards">Flashcards</a><a href="#quiz">Quiz</a>
+</nav>
+</header>
+<main>
+
+<section id="cpu">
+<h2>Click any part of the Von Neumann machine</h2>
+<p class="lead">Von Neumann's 1945 design keeps program and data in the same memory. The CPU has three parts: the Control Unit, the ALU and the registers.</p>
+<div class="grid">
+<div class="card cpu">
+<svg viewBox="0 0 640 420" role="img" aria-label="Von Neumann model">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a9aa3"/></marker></defs>
+<g fill="none" stroke="#8a9aa3" stroke-width="1.5"><path d="M118 180H148" marker-end="url(#ar)"/><path d="M492 180H522" marker-end="url(#ar)"/><path d="M300 352V312" marker-end="url(#ar)"/><path d="M340 312V350" marker-end="url(#ar)"/></g>
+<rect x="150" y="20" width="340" height="290" rx="14" fill="#fff" stroke="#13242e" stroke-width="1.5"/>
+<text x="320" y="46" text-anchor="middle" font-weight="800" font-size="15" fill="#13242e">Central Processing Unit</text>
+<g data-k="cu" tabindex="0" role="button" aria-label="Control Unit"><rect x="166" y="60" width="308" height="44" rx="10" fill="#fff" stroke="#8a9aa3"/><text x="320" y="87" text-anchor="middle" fill="#13242e">Control Unit</text></g>
+<g data-k="alu" tabindex="0" role="button" aria-label="ALU"><rect x="166" y="114" width="308" height="44" rx="10" fill="#fff" stroke="#8a9aa3"/><text x="320" y="141" text-anchor="middle" fill="#13242e">Arithmetic Logic Unit</text></g>
+<rect x="166" y="168" width="308" height="130" rx="10" fill="#e8f5f9" stroke="#8a9aa3"/>
+<text x="180" y="190" font-weight="600" font-size="14" fill="#13242e">Registers</text>
+<g data-k="pc" tabindex="0" role="button" aria-label="PC"><rect x="180" y="202" width="86" height="38" rx="8" fill="#fff" stroke="#8a9aa3"/><text x="223" y="226" text-anchor="middle" font-weight="700" fill="#13242e">PC</text></g>
+<g data-k="cir" tabindex="0" role="button" aria-label="CIR"><rect x="277" y="202" width="86" height="38" rx="8" fill="#fff" stroke="#8a9aa3"/><text x="320" y="226" text-anchor="middle" font-weight="700" fill="#13242e">CIR</text></g>
+<g data-k="ac" tabindex="0" role="button" aria-label="AC"><rect x="374" y="202" width="86" height="38" rx="8" fill="#fff" stroke="#8a9aa3"/><text x="417" y="226" text-anchor="middle" font-weight="700" fill="#13242e">AC</text></g>
+<g data-k="mar" tabindex="0" role="button" aria-label="MAR"><rect x="228" y="248" width="86" height="38" rx="8" fill="#fff" stroke="#8a9aa3"/><text x="271" y="272" text-anchor="middle" font-weight="700" fill="#13242e">MAR</text></g>
+<g data-k="mdr" tabindex="0" role="button" aria-label="MDR"><rect x="326" y="248" width="86" height="38" rx="8" fill="#fff" stroke="#8a9aa3"/><text x="369" y="272" text-anchor="middle" font-weight="700" fill="#13242e">MDR</text></g>
+<g data-k="in" tabindex="0" role="button" aria-label="Input device"><rect x="10" y="158" width="108" height="44" rx="10" fill="#fff" stroke="#8a9aa3"/><text x="64" y="185" text-anchor="middle" fill="#13242e">Input</text></g>
+<g data-k="out" tabindex="0" role="button" aria-label="Output device"><rect x="522" y="158" width="108" height="44" rx="10" fill="#fff" stroke="#8a9aa3"/><text x="576" y="185" text-anchor="middle" fill="#13242e">Output</text></g>
+<g data-k="mem" tabindex="0" role="button" aria-label="Memory unit"><rect x="230" y="352" width="180" height="52" rx="10" fill="#fff" stroke="#8a9aa3"/><text x="320" y="376" text-anchor="middle" font-weight="700" fill="#13242e">Memory Unit</text><text x="320" y="394" text-anchor="middle" font-size="12" fill="#5b6b75">program + data</text></g>
+</svg>
+</div>
+<div>
+<div class="card info" id="info" aria-live="polite"></div>
+<div class="card" style="margin-top:16px">
+<h3 style="margin-top:0">Word size: how much a register holds</h3>
+<div class="row" id="wsb"></div>
+<p id="wst" style="margin:10px 0 4px"></p>
+<div class="wsz" id="wsv"></div>
+</div>
+</div>
+</div>
+</section>
+
+<section id="sim">
+<h2>Step a tiny program through the registers</h2>
+<p class="lead">Each instruction is fetched (PC → MAR → MDR → CIR), decoded by the Control Unit, then executed. Simplified 8085-style: one memory address per instruction, 8-bit registers.</p>
+<div class="grid">
+<div class="card">
+<div class="regs" id="regs"></div>
+<div class="step" id="stepTxt"></div>
+<div class="row"><button class="pri" id="next">Next step</button><button id="run">Run to end</button><button id="reset">Reset</button></div>
+</div>
+<div class="card">
+<h3 style="margin-top:0">Main memory (stored program)</h3>
+<div class="mem" id="mem"></div>
+<h3>What happened</h3>
+<ol class="log" id="log"></ol>
+</div>
+</div>
+</section>
+
+<section id="dec">
+<h2>Encode a MIPS instruction into 32 bits</h2>
+<p class="lead">Computers only understand 1s and 0s. Pick the operation and registers; watch the six fields change. MIPS instructions are always 32 bits (RISC, fixed length).</p>
+<div class="card">
+<div class="row">
+<label>Operation<select id="op"><option value="add">add</option><option value="sub">sub</option><option value="and">and</option><option value="or">or</option></select></label>
+<label>rd (destination)<select id="rd"></select></label>
+<label>rs (source 1)<select id="rs"></select></label>
+<label>rt (source 2)<select id="rt"></select></label>
+</div>
+<p style="margin:16px 0 0;font-size:20px" class="mono" id="asm"></p>
+<div class="bits" id="bits"></div>
+<p id="meaning" style="margin:0"></p>
+<p class="mono" style="color:var(--soft);margin:6px 0 0" id="hex"></p>
+</div>
+<h3>Opcode and operand, 8085 style</h3>
+<table><thead><tr><th>Instruction</th><th>Opcode</th><th>Operand</th><th>Meaning</th></tr></thead><tbody>
+<tr><td class="mono">MOV C, A</td><td>MOV</td><td>C, A</td><td>Copy A into C</td></tr>
+<tr><td class="mono">ADD B</td><td>ADD</td><td>B</td><td>A = A + B</td></tr>
+<tr><td class="mono">MVI A, 32H</td><td>MVI</td><td>A, 32H</td><td>Load 32 hex (50) into A</td></tr>
+<tr><td class="mono">MVI B, F2H</td><td>MVI</td><td>B, F2H</td><td>Load F2 hex (242) into B</td></tr>
+</tbody></table>
+</section>
+
+<section id="sort">
+<h2>CISC or RISC? Sort each statement</h2>
+<p class="lead">Read the statement and choose which processor type it describes.</p>
+<div class="card" style="max-width:720px">
+<p style="color:var(--soft);margin:0" id="sCount"></p>
+<p class="stmt" id="stmt"></p>
+<div class="row"><button class="pri" data-a="CISC">CISC</button><button class="pri" data-a="RISC">RISC</button><button id="sNext">Next</button></div>
+<p class="fb" id="sFb"></p>
+</div>
+<h3>Side by side</h3>
+<table><thead><tr><th>Feature</th><th>CISC</th><th>RISC</th></tr></thead><tbody>
+<tr><td>Instruction set</td><td>Large</td><td>Small</td></tr>
+<tr><td>Instruction length</td><td>Variable: 8, 16 or 32 bits</td><td>Fixed: 32 bits</td></tr>
+<tr><td>Cycles</td><td>Often several</td><td>Single cycle</td></tr>
+<tr><td>Transistors</td><td>More</td><td>Fewer</td></tr>
+<tr><td>Parallel instructions</td><td>Harder</td><td>Handles several at once</td></tr>
+<tr><td>Examples</td><td>Intel x86, AMD, Cyrix</td><td>Apple Mac G3, PowerPC</td></tr>
+</tbody></table>
+</section>
+
+<section id="cards">
+<h2>Flashcards</h2>
+<p class="lead">Tap the card to flip. Use the arrow keys to move.</p>
+<div style="max-width:640px">
+<div class="flash" id="flash" tabindex="0" role="button" aria-label="Flip card"><div class="fi"><div class="fs front" id="fFront"></div><div class="fs back" id="fBack"></div></div></div>
+<div class="row"><button id="fPrev">Previous</button><button id="fFlip" class="pri">Flip</button><button id="fNext">Next</button><button id="fShuf">Shuffle</button><span id="fPos" style="color:var(--soft)"></span></div>
+</div>
+</section>
+
+<section id="quiz">
+<h2>Week 07 quiz</h2>
+<p class="lead">12 questions. You see the explanation after each answer.</p>
+<div class="card" style="max-width:760px" id="qBox"></div>
+</section>
+</main>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+/* tabs */
+const views=['cpu','sim','dec','sort','cards','quiz'];
+const show=()=>{const h=location.hash.slice(1);const v=views.includes(h)?h:'cpu';views.forEach(id=>document.getElementById(id).classList.toggle('on',id===v));document.querySelectorAll('nav a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v))};
+addEventListener('hashchange',show);show();
+
+/* CPU explorer */
+const parts={
+cu:['Control Unit (CU)','Directs the whole CPU. It fetches instructions, decodes them, and sends signals telling the ALU, registers and memory what to do.'],
+alu:['Arithmetic Logic Unit (ALU)','Does the arithmetic (add, subtract) and logic work (AND, OR, compare). Its results go into the Accumulator.'],
+pc:['PC · Program Counter','Holds the <b>address of the next instruction</b> to be executed. After each fetch it moves on to the next address.'],
+cir:['CIR · Current Instruction Register','Holds the <b>instruction being executed right now</b>, so the Control Unit can decode its opcode and operand.'],
+ac:['AC · Accumulator','Holds the <b>intermediate results</b> of arithmetic and logic operations done by the ALU.'],
+mar:['MAR · Memory Address Register','Holds the <b>memory address</b> (location) of the data or instruction to be accessed. Think: the address on an envelope.'],
+mdr:['MDR · Memory Data Register','Holds the <b>data being transferred</b> to or from memory. Think: the letter inside the envelope.'],
+in:['Input device','Sends data into the computer, for example a keyboard or mouse.'],
+out:['Output device','Receives results from the CPU, for example a monitor or printer.'],
+mem:['Memory Unit','Main memory holds <b>both the program and its data</b>. This is the stored program concept. The CPU fetches from it and stores to it.']};
+const pick=k=>{document.querySelectorAll('.cpu g[data-k]').forEach(g=>g.classList.toggle('sel',g.dataset.k===k));const p=parts[k];$('#info').innerHTML=`<h3>${p[0]}</h3><p style="margin:0">${p[1]}</p>`};
+document.querySelectorAll('.cpu g[data-k]').forEach(g=>{g.addEventListener('click',()=>pick(g.dataset.k));g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(g.dataset.k)}})});
+pick('pc');
+const sizes=[8,16,32,64];
+const ws=n=>{$('#wsb').innerHTML=sizes.map(s=>`<button data-w="${s}" class="${s===n?'pri':''}">${s}-bit</button>`).join('');$('#wst').textContent=`A ${n}-bit register handles ${n} bits at a time. Largest unsigned value it can hold:`;$('#wsv').textContent=((1n<<BigInt(n))-1n).toLocaleString('en-US')};
+$('#wsb').addEventListener('click',e=>{const b=e.target.closest('button');if(b)ws(+b.dataset.w)});ws(8);
+
+/* simulator */
+const prog=['MVI A, 32H','MVI B, F2H','ADD B','MOV C, A','HLT'];
+const hx=v=>v===null?'--':v.toString(16).toUpperCase().padStart(2,'0')+'H';
+let S,phase,changed,done;
+const init=()=>{S={PC:0,MAR:null,MDR:null,CIR:null,A:0,B:0,C:0,CY:0};phase=0;done=false;changed=[];$('#log').innerHTML='';$('#stepTxt').innerHTML='Press <b>Next step</b> to start fetching the first instruction.';render()};
+const render=()=>{
+const r=[['PC','Program Counter',hx(S.PC)],['MAR','Memory Address',S.MAR===null?'--':hx(S.MAR)],['MDR','Memory Data',S.MDR??'--'],['CIR','Current Instruction',S.CIR??'--'],['A','Accumulator (AC)',hx(S.A)],['B','Register B',hx(S.B)],['C','Register C',hx(S.C)],['CY','Carry flag',String(S.CY)]];
+$('#regs').innerHTML=r.map(([k,n,v])=>`<div class="reg${changed.includes(k)?' ch':''}"><b>${k} · ${n}</b><span>${v}</span></div>`).join('');
+$('#mem').innerHTML=prog.map((p,i)=>`<div class="${i===S.PC&&!done?'pc':''}"><span style="color:var(--soft)">${hx(i)}</span><span>${p}</span></div>`).join('');
+$('#next').disabled=done;$('#run').disabled=done};
+const say=(t,l)=>{$('#stepTxt').innerHTML=t;$('#log').insertAdjacentHTML('beforeend',`<li>${l}</li>`);$('#log').scrollTop=1e5};
+const step=()=>{
+if(done)return;changed=[];
+if(phase===0){S.MAR=S.PC;changed=['MAR'];say(`<b>Fetch 1:</b> the address in PC (${hx(S.PC)}) is copied into MAR.`,`PC → MAR (${hx(S.PC)})`)}
+else if(phase===1){S.MDR=prog[S.MAR];changed=['MDR'];say(`<b>Fetch 2:</b> memory sends the instruction at address ${hx(S.MAR)} into MDR: <span class="mono">${S.MDR}</span>.`,`Memory[${hx(S.MAR)}] → MDR`)}
+else if(phase===2){S.CIR=S.MDR;S.PC++;changed=['CIR','PC'];say(`<b>Fetch 3:</b> MDR is copied into CIR, and PC moves on to ${hx(S.PC)} ready for the next instruction.`,`MDR → CIR, PC + 1`)}
+else if(phase===3){const [op,...rest]=S.CIR.split(' ');const opd=rest.join(' ')||'none';say(`<b>Decode:</b> the Control Unit splits CIR into opcode <b>${op}</b> and operand <b>${opd}</b>.`,`Decode ${op} | ${opd}`)}
+else{const c=S.CIR;let t,l;
+if(c==='MVI A, 32H'){S.A=0x32;changed=['A'];t='MVI loads the value 32H (50) straight into A.';l='A ← 32H'}
+else if(c==='MVI B, F2H'){S.B=0xF2;changed=['B'];t='MVI loads F2H (242) into register B.';l='B ← F2H'}
+else if(c==='ADD B'){const s=S.A+S.B;S.A=s&255;S.CY=s>255?1:0;changed=['A','CY'];t=`The ALU adds A + B: 32H + F2H = 124H (292). An 8-bit register holds at most FFH (255), so A keeps 24H and the extra bit sets the <b>Carry flag</b>. This is why word size matters.`;l='A ← A + B = 24H, CY = 1'}
+else if(c==='MOV C, A'){S.C=S.A;changed=['C'];t='MOV copies A into C. A keeps its value.';l='C ← A'}
+else{done=true;t='<b>HLT:</b> the program stops. Press Reset to run it again.';l='Halt'}
+say(`<b>Execute:</b> ${t}`,l)}
+phase=(phase+1)%5;render()};
+$('#next').onclick=step;$('#reset').onclick=init;$('#run').onclick=()=>{let g=0;while(!done&&g++<60)step()};init();
+
+/* decoder */
+const fn={add:['100000','+'],sub:['100010','−'],and:['100100','AND'],or:['100101','OR']};
+const b=(n,w)=>n.toString(2).padStart(w,'0');
+['rd','rs','rt'].forEach((id,i)=>{$('#'+id).innerHTML=Array.from({length:32},(_,r)=>`<option value="${r}">R${r}</option>`).join('');$('#'+id).value=[8,17,18][i]});
+const enc=()=>{const op=$('#op').value,rd=+$('#rd').value,rs=+$('#rs').value,rt=+$('#rt').value;
+const f=[['opcode','000000','f0','6 bits'],['rs',b(rs,5),'f1',`R${rs} source 1`],['rt',b(rt,5),'f2',`R${rt} source 2`],['rd',b(rd,5),'f3',`R${rd} destination`],['shamt','00000','f4','shift: none'],['funct',fn[op][0],'f5',op]];
+$('#asm').textContent=`${op} R${rd}, R${rs}, R${rt}`;
+$('#bits').innerHTML=f.map(([n,v,c,s])=>`<div class="f ${c}"><code>${v}</code><small><b>${n}</b> · ${s}</small></div>`).join('');
+$('#meaning').textContent=`Meaning: R${rd} = R${rs} ${fn[op][1]} R${rt}. The opcode 000000 marks a register-type instruction; funct ${fn[op][0]} selects ${op}.`;
+const all=f.map(x=>x[1]).join('');$('#hex').textContent=`32 bits = ${all.length} · hex ${parseInt(all,2).toString(16).toUpperCase().padStart(8,'0')}`};
+['op','rd','rs','rt'].forEach(id=>$('#'+id).addEventListener('change',enc));enc();
+
+/* sorter */
+const st=[['Has a large instruction set','CISC'],['Instruction size is fixed at 32 bits','RISC'],['Instructions are 8, 16 or 32 bits long','CISC'],['Simple, single-cycle instructions','RISC'],['Needs more transistors','CISC'],['Requires fewer transistors','RISC'],['The x86 set of the Intel 8086 is this type','CISC'],['Apple Mac G3 and PowerPC use it','RISC'],['AMD and Cyrix processors are based on it','CISC'],['Can handle multiple instructions simultaneously','RISC'],['Most Windows PCs run this kind of instruction set','CISC'],['Performs only basic instructions','RISC']];
+let si=0,sc=0,sa=false;
+const sShow=()=>{$('#sCount').textContent=`Statement ${si+1} of ${st.length} · score ${sc}`;$('#stmt').textContent=st[si][0];$('#sFb').textContent='';sa=false};
+document.querySelectorAll('#sort [data-a]').forEach(x=>x.onclick=()=>{if(sa)return;sa=true;const ok=x.dataset.a===st[si][1];if(ok)sc++;$('#sFb').className='fb '+(ok?'ok':'no');$('#sFb').textContent=ok?`Correct: ${st[si][1]}.`:`Not quite: this describes ${st[si][1]}.`;$('#sCount').textContent=`Statement ${si+1} of ${st.length} · score ${sc}`});
+$('#sNext').onclick=()=>{si++;if(si>=st.length){$('#stmt').textContent=`Done: ${sc} of ${st.length} correct.`;$('#sFb').textContent='Press Next to try again.';si=-1;sc=0;sa=true;return}sShow()};sShow();
+
+/* flashcards */
+let cards=[['Register','Small, very fast storage inside the CPU; the CPU\'s working memory'],['PC','Program Counter: address of the next instruction'],['CIR','Current Instruction Register: the instruction being executed now'],['MAR','Memory Address Register: address of the location to access'],['MDR','Memory Data Register: data moving to or from memory'],['AC','Accumulator: intermediate arithmetic and logic results'],['Word size','Register width in bits (8, 16, 32 or 64); data handled at once'],['Stored program concept','Program and data are both kept in main memory'],['Instruction','An elementary operation the processor can perform'],['Opcode','The field that says which operation to perform'],['Operand','The field giving the data, register or address the operation uses'],['Instruction set','All the instructions a processor understands'],['ISA','Instruction Set Architecture: instructions, registers, addressing modes, memory architecture'],['Microarchitecture','The internal design that implements an ISA (Pentium vs Athlon, both x86)'],['CISC','Complex Instruction Set Computer: large, variable-length instruction set'],['RISC','Reduced Instruction Set Computer: few, simple, fixed 32-bit, single-cycle instructions'],['Von Neumann architecture','1945 design: CU, ALU, registers, memory and I/O, with program and data in one memory']];
+let fi=0;
+const fShow=()=>{$('#flash').classList.remove('flip');$('#fFront').textContent=cards[fi][0];$('#fBack').textContent=cards[fi][1];$('#fPos').textContent=`${fi+1} / ${cards.length}`};
+const flip=()=>$('#flash').classList.toggle('flip');
+$('#flash').onclick=flip;$('#fFlip').onclick=flip;
+$('#flash').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip()}});
+$('#fNext').onclick=()=>{fi=(fi+1)%cards.length;fShow()};$('#fPrev').onclick=()=>{fi=(fi-1+cards.length)%cards.length;fShow()};
+$('#fShuf').onclick=()=>{cards=cards.map(c=>[Math.random(),c]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);fi=0;fShow()};
+addEventListener('keydown',e=>{if(location.hash!=='#cards')return;if(e.key==='ArrowRight')$('#fNext').click();if(e.key==='ArrowLeft')$('#fPrev').click()});
+fShow();
+
+/* quiz */
+const Q=[
+['Which register holds the address of the next instruction?',['MAR','PC','CIR','AC'],1,'The Program Counter always points to the next instruction to fetch.'],
+['Which register holds the data being transferred to or from memory?',['MDR','MAR','PC','CIR'],0,'MDR holds data; MAR holds the address.'],
+['Registers are best described as…',['Large, slow storage on the hard disk','High-speed, small storage inside the CPU','Part of main memory','Cache outside the CPU'],1,'Registers are the fastest storage but have the least capacity.'],
+['A 32-bit CPU is one in which…',['it has 32 registers','each register is 32 bits wide','it has 32 GB of RAM','it runs 32 programs at once'],1,'Word size is the width of each register.'],
+['The stored program concept means…',['programs are stored on a hard disk only','program and data are both kept in main memory','data is stored inside the ALU','instructions are wired into the CPU'],1,'Program and data wait together in main memory.'],
+['In the instruction MVI A, 32H, the opcode is…',['A','32H','MVI','A, 32H'],2,'The opcode is the action; A, 32H is the operand.'],
+['Which field of an instruction tells the processor what action to perform?',['Operand','Opcode','Address mode','funct only'],1,'The operation code (opcode) names the action.'],
+['In MIPS add R8, R17, R18, which register is the destination?',['R17','R18','R8','R0'],2,'rd = R8 receives R17 + R18.'],
+['Pentium and Athlon run the same software because they share the same…',['microarchitecture','ISA (x86)','transistor count','clock speed'],1,'Same ISA, different internal designs (microarchitecture).'],
+['Which is a feature of CISC?',['Fixed 32-bit instructions','Fewer transistors','Variable-length instructions','Single-cycle instructions'],2,'CISC instructions use 8, 16 or 32 bits.'],
+['Which processor in the slides is RISC-based?',['Intel 8086','AMD','Cyrix','PowerPC'],3,'PowerPC and Apple Mac G3 are RISC.'],
+['Which register holds intermediate arithmetic and logic results?',['AC','PC','MAR','CIR'],0,'The Accumulator stores ALU results.']];
+let qi=0,qs=0,qa=false;
+const qShow=()=>{
+if(qi>=Q.length){$('#qBox').innerHTML=`<p class="big">${qs} / ${Q.length}</p><p>${qs>=10?'Excellent. You are ready for the exam questions on this week.':qs>=7?'Good. Review the flashcards for the ones you missed.':'Keep going: re-read the study guide sections on registers and CISC vs RISC, then retry.'}</p><button class="pri" id="qR">Try again</button>`;$('#qR').onclick=()=>{qi=0;qs=0;qShow()};return}
+const [q,o]=Q[qi];qa=false;
+$('#qBox').innerHTML=`<p style="color:var(--soft);margin:0">Question ${qi+1} of ${Q.length} · score ${qs}</p><div class="bar"><i style="width:${qi/Q.length*100}%"></i></div><p style="font-size:20px;font-weight:600;margin:0">${q}</p><div class="opts">${o.map((t,i)=>`<button data-i="${i}">${t}</button>`).join('')}</div><p class="fb" id="qFb"></p><button class="pri" id="qN" disabled>Next question</button>`;
+document.querySelectorAll('#qBox .opts button').forEach(x=>x.onclick=()=>{if(qa)return;qa=true;const i=+x.dataset.i,c=Q[qi][2];if(i===c)qs++;document.querySelectorAll('#qBox .opts button').forEach((y,j)=>{if(j===c)y.classList.add('right');else if(j===i)y.classList.add('wrong')});$('#qFb').className='fb '+(i===c?'ok':'no');$('#qFb').textContent=(i===c?'Correct. ':'Not quite. ')+Q[qi][3];$('#qN').disabled=false;$('#qN').focus()});
+$('#qN').onclick=()=>{qi++;qShow()}};
+qShow();
+}
+</script>
+</body>
+</html>
